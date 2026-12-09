@@ -87,6 +87,9 @@ pub struct SettingEngine {
     pub(crate) receive_mtu: usize,
     pub(crate) mid_generator: Option<Arc<dyn Fn(isize) -> String + Send + Sync>>,
     pub(crate) enable_sender_rtx: bool,
+    /// Credentials every STUN Binding request this agent sends will be signed with. Empty (the
+    /// default) keeps the plain request that a public STUN server expects.
+    pub(crate) stun_credentials: ice::util::StunCredentials,
 }
 
 impl SettingEngine {
@@ -109,6 +112,15 @@ impl SettingEngine {
     /// The default srtp protection profiles are provided by the function `defaultSrtpProtectionProfiles`
     pub fn set_srtp_protection_profiles(&mut self, profiles: Vec<SrtpProtectionProfile>) {
         self.srtp_protection_profiles = profiles
+    }
+
+    /// Signs every STUN Binding request sent while gathering server-reflexive candidates.
+    ///
+    /// A STUN responder that authenticates requests (RFC 5389 section 10.1.2) answers only one
+    /// carrying a USERNAME and a MESSAGE-INTEGRITY it can verify with the same key. Leaving this
+    /// unset sends the plain request, which is what a public STUN server needs.
+    pub fn set_stun_credentials(&mut self, username: String, key: Vec<u8>) {
+        self.stun_credentials = ice::util::StunCredentials { username, key }
     }
 
     /// set_ice_timeouts sets the behavior around ICE Timeouts

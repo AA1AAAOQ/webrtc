@@ -119,6 +119,9 @@ pub struct Agent {
     pub(crate) network_types: Vec<NetworkType>,
 
     pub(crate) gather_candidate_cancel: Option<GatherCandidateCancelFn>,
+
+    /// Credentials a STUN Binding request is signed with. Empty means the plain request.
+    pub(crate) stun_credentials: StunCredentials,
 }
 
 impl Agent {
@@ -214,6 +217,7 @@ impl Agent {
             network_types: config.network_types.clone(),
 
             gather_candidate_cancel: None, //TODO: add cancel
+            stun_credentials: config.stun_credentials.clone(),
         };
 
         agent.internal.start_on_connection_state_change_routine(
@@ -470,6 +474,7 @@ impl Agent {
             gathering_state: Arc::clone(&self.gathering_state),
             chan_candidate_tx: Arc::clone(&self.internal.chan_candidate_tx),
             include_loopback: self.include_loopback,
+            stun_credentials: self.stun_credentials.clone(),
         };
         tokio::spawn(async move {
             Self::gather_candidates_internal(params).await;

@@ -58,7 +58,17 @@ pub async fn get_xormapped_addr(
     server_addr: SocketAddr,
     deadline: Duration,
 ) -> Result<XorMappedAddress> {
-    let resp = stun_request(conn, server_addr, deadline).await?;
+    get_xormapped_addr_with(conn, server_addr, deadline, None).await
+}
+
+/// Like [`get_xormapped_addr`], but signs the request when credentials are given.
+pub async fn get_xormapped_addr_with(
+    conn: &Arc<dyn Conn + Send + Sync>,
+    server_addr: SocketAddr,
+    deadline: Duration,
+    credentials: Option<&StunCredentials>,
+) -> Result<XorMappedAddress> {
+    let resp = stun_request_with(conn, server_addr, deadline, credentials).await?;
     let mut addr = XorMappedAddress::default();
     addr.get_from(&resp)?;
     Ok(addr)
@@ -66,13 +76,56 @@ pub async fn get_xormapped_addr(
 
 const MAX_MESSAGE_SIZE: usize = 1280;
 
+/// Credentials a STUN Binding request carries, per RFC 5389 section 10.1.2.
+///
+/// A server that authenticates requests replies only to one it can verify, which keeps a
+/// publicly reachable STUN responder from being a free mapping service for anyone. Empty
+/// credentials send the plain, unauthenticated request, which is what every deployed client
+/// does today and what a public STUN server expects.
+#[derive(Clone, Default)]
+pub struct StunCredentials {
+    /// Value of the USERNAME attribute.
+    pub username: String,
+    /// Key the MESSAGE-INTEGRITY attribute is computed with.
+    pub key: Vec<u8>,
+}
+
+impl StunCredentials {
+    fn is_empty(&self) -> bool {
+        self.username.is_empty() || self.key.is_empty()
+    }
+}
+
 pub async fn stun_request(
     conn: &Arc<dyn Conn + Send + Sync>,
     server_addr: SocketAddr,
     deadline: Duration,
 ) -> Result<Message> {
+    stun_request_with(conn, server_addr, deadline, None).await
+}
+
+/// Like [`stun_request`], but signs the request when credentials are given.
+pub async fn stun_request_with(
+    conn: &Arc<dyn Conn + Send + Sync>,
+    server_addr: SocketAddr,
+    deadline: Duration,
+    credentials: Option<&StunCredentials>,
+) -> Result<Message> {
     let mut request = Message::new();
-    request.build(&[Box::new(BINDING_REQUEST), Box::new(TransactionId::new())])?;
+    let mut setters: Vec<Box<dyn Setter>> = vec![
+        Box::new(BINDING_REQUEST),
+        Box::new(TransactionId::new()),
+    ];
+    if let Some(credentials) = credentials.filter(|c| !c.is_empty()) {
+        // USERNAME goes in before MESSAGE-INTEGRITY: the HMAC covers every attribute that
+        // precedes it, so the order is what binds the name to the signature.
+        setters.push(Box::new(TextAttribute::new(
+            ATTR_USERNAME,
+            credentials.username.clone(),
+        )));
+        setters.push(Box::new(MessageIntegrity(credentials.key.clone())));
+    }
+    request.build(&setters)?;
 
     conn.send_to(&request.raw, server_addr).await?;
     let mut bs = vec![0_u8; MAX_MESSAGE_SIZE];

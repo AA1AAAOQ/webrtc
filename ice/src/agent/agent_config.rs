@@ -9,6 +9,7 @@ use crate::mdns::*;
 use crate::network_type::*;
 use crate::udp_network::UDPNetwork;
 use crate::url::*;
+use crate::util::StunCredentials;
 
 /// The interval at which the agent performs candidate checks in the connecting phase.
 pub(crate) const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_millis(200);
@@ -59,6 +60,10 @@ pub type IpFilterFn = Box<dyn (Fn(IpAddr) -> bool) + Send + Sync>;
 #[derive(Default)]
 pub struct AgentConfig {
     pub urls: Vec<Url>,
+
+    /// Credentials every STUN Binding request is signed with. Empty (the default) sends the
+    /// plain request; a responder that authenticates requests ignores those.
+    pub stun_credentials: StunCredentials,
 
     /// Controls how the UDP network stack works.
     /// See [`UDPNetwork`]

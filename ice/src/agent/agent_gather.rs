@@ -35,6 +35,7 @@ pub(crate) struct GatherCandidatesInternalParams {
     pub(crate) gathering_state: Arc<AtomicU8>,
     pub(crate) chan_candidate_tx: ChanCandidateTx,
     pub(crate) include_loopback: bool,
+    pub(crate) stun_credentials: StunCredentials,
 }
 
 struct GatherCandidatesLocalParams {
@@ -77,6 +78,7 @@ struct GatherCandidatesSrflxParams {
     port_min: u16,
     net: Arc<Net>,
     agent_internal: Arc<AgentInternal>,
+    stun_credentials: StunCredentials,
 }
 
 impl Agent {
@@ -127,6 +129,7 @@ impl Agent {
                         port_min: ephemeral_config.port_min(),
                         net: Arc::clone(&params.net),
                         agent_internal: Arc::clone(&params.agent_internal),
+                        stun_credentials: params.stun_credentials.clone(),
                     };
                     let w1 = wg.worker();
                     tokio::spawn(async move {
@@ -608,6 +611,7 @@ impl Agent {
             port_min,
             net,
             agent_internal,
+            stun_credentials,
         } = params;
 
         let wg = WaitGroup::new();
@@ -665,20 +669,26 @@ impl Agent {
                         }
                     };
 
-                    let xoraddr =
-                        match get_xormapped_addr(&conn, server_addr, STUN_GATHER_TIMEOUT).await {
-                            Ok(xoraddr) => xoraddr,
-                            Err(err) => {
-                                log::warn!(
-                                    "[{}]: could not get server reflexive address {} {}: {}",
-                                    agent_internal2.get_name(),
-                                    network,
-                                    url,
-                                    err
-                                );
-                                return Ok(());
-                            }
-                        };
+                    let xoraddr = match get_xormapped_addr_with(
+                        &conn,
+                        server_addr,
+                        STUN_GATHER_TIMEOUT,
+                        Some(&stun_credentials),
+                    )
+                    .await
+                    {
+                        Ok(xoraddr) => xoraddr,
+                        Err(err) => {
+                            log::warn!(
+                                "[{}]: could not get server reflexive address {} {}: {}",
+                                agent_internal2.get_name(),
+                                network,
+                                url,
+                                err
+                            );
+                            return Ok(());
+                        }
+                    };
 
                     let (ip, port) = (xoraddr.ip, xoraddr.port);
 
