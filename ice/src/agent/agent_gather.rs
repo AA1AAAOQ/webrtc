@@ -626,6 +626,9 @@ impl Agent {
                 let url = url.clone();
                 let net2 = Arc::clone(&net);
                 let agent_internal2 = Arc::clone(&agent_internal);
+                // Owned, not borrowed: the spawned task outlives this loop iteration, and a
+                // borrowed credential would tie the future to `params`.
+                let stun_credentials = stun_credentials.clone();
 
                 let w = wg.worker();
                 tokio::spawn(async move {

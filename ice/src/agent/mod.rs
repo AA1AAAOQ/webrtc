@@ -50,6 +50,7 @@ use crate::tcp_type::TcpType;
 use crate::udp_mux::UDPMux;
 use crate::udp_network::UDPNetwork;
 use crate::url::*;
+use crate::util::StunCredentials;
 
 #[derive(Debug, Clone)]
 pub(crate) struct BindingRequest {
