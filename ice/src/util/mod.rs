@@ -112,20 +112,25 @@ pub async fn stun_request_with(
     credentials: Option<&StunCredentials>,
 ) -> Result<Message> {
     let mut request = Message::new();
-    let mut setters: Vec<Box<dyn Setter>> = vec![
-        Box::new(BINDING_REQUEST),
-        Box::new(TransactionId::new()),
-    ];
-    if let Some(credentials) = credentials.filter(|c| !c.is_empty()) {
-        // USERNAME goes in before MESSAGE-INTEGRITY: the HMAC covers every attribute that
-        // precedes it, so the order is what binds the name to the signature.
-        setters.push(Box::new(TextAttribute::new(
-            ATTR_USERNAME,
-            credentials.username.clone(),
-        )));
-        setters.push(Box::new(MessageIntegrity(credentials.key.clone())));
+    // Built in its own block so the boxed setters cannot live across the awaits below: `Setter`
+    // is not a `Send` trait, and holding the list there would make this future non-`Send`, which
+    // the callers that spawn it into a task refuse.
+    {
+        let mut setters: Vec<Box<dyn Setter>> = vec![
+            Box::new(BINDING_REQUEST),
+            Box::new(TransactionId::new()),
+        ];
+        if let Some(credentials) = credentials.filter(|c| !c.is_empty()) {
+            // USERNAME goes in before MESSAGE-INTEGRITY: the HMAC covers every attribute that
+            // precedes it, so the order is what binds the name to the signature.
+            setters.push(Box::new(TextAttribute::new(
+                ATTR_USERNAME,
+                credentials.username.clone(),
+            )));
+            setters.push(Box::new(MessageIntegrity(credentials.key.clone())));
+        }
+        request.build(&setters)?;
     }
-    request.build(&setters)?;
 
     conn.send_to(&request.raw, server_addr).await?;
     let mut bs = vec![0_u8; MAX_MESSAGE_SIZE];
